@@ -2,7 +2,8 @@
 //   INAPROC  : harga = Harga E-Katalog barang; boleh diubah per baris.
 //   SP       : harga = Harga SP barang; tidak bisa diedit.
 //   LANGSUNG : harga = Harga Langsung barang; tidak bisa diedit.
-// PPN bebas untuk semua jenis: tanpa / ditambahkan / sudah termasuk, tarif bisa diubah. PPH tidak ada di nota; hanya dihitung untuk laporan (INAPROC, UP/LS).
+// PPN bebas untuk semua jenis: tanpa / ditambahkan / sudah termasuk, tarif bisa diubah. PPH tidak ada di nota; hanya untuk laporan: diisi manual di form
+// (usulan awal dari UP/LS untuk INAPROC). Subtotal, PPN, total, PPH, dan harga dasar per baris bisa diubah manual; kosong = hitung otomatis.
 // Harga TIDAK diambil dari "harga jual" (POS) di master barang. Tidak ada diskon.
 // Harga dasar (HPP) saat transaksi disimpan di sale_items.cost, sehingga laba tidak berubah bila harga dasar diubah kemudian.
 // Faktur bisa diubah dan dihapus (owner); stok disesuaikan otomatis.
@@ -31,6 +32,18 @@ function readTax(b) {
   return { ppn_mode: mode(b.tax_mode, 'NONE'), ppn_rate: round2(n) };
 }
 
+// Nilai manual dari form (boleh dikosongkan = otomatis). Subtotal, PPN, total, dan PPH bisa diisi sendiri sesuai kondisi sebenarnya.
+function readOverrides(b) {
+  const one = (k, label) => { const v = b[k]; if (v == null || v === '') return null; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw err(400, `${label} tidak valid`); return round2(n); };
+  return { subtotal: one('subtotal', 'Subtotal'), tax: one('tax', 'PPN'), total: one('total', 'Total'), pph: one('pph', 'PPH') };
+}
+// Hasil hitung otomatis + nilai manual. total otomatis = subtotal + PPN (bila PPN "ditambahkan"), memakai subtotal/PPN yang berlaku.
+function withOverrides(x, mode, o) {
+  const subtotal = o.subtotal != null ? o.subtotal : x.subtotal; const tax = o.tax != null ? o.tax : x.tax;
+  const total = o.total != null ? o.total : round2(subtotal + (mode === 'EXCLUDE' ? tax : 0));
+  return { ...x, subtotal, tax, total };
+}
+
 // Susun baris + subtotal dari body. `oldCost` (product_id -> cost) menjaga harga dasar lama pada baris yang sudah ada saat edit.
 async function buildLines(t, sid, type, items, oldCost, oldPrice) {
   if (!items.length) throw err(400, 'Isi minimal satu barang');
@@ -56,7 +69,8 @@ async function buildLines(t, sid, type, items, oldCost, oldPrice) {
       name = String(i.name || '').trim().slice(0, 200) || p.name; unit = String(i.unit || '').trim().slice(0, 20) || p.unit;
     } else if (oldPrice && oldPrice.has(p.id)) price = oldPrice.get(p.id); // edit: baris lama SP/Langsung tetap berharga seperti tercatat
     const total = round2(qty * price); subtotal += total;
-    const cost = oldCost && oldCost.has(p.id) ? oldCost.get(p.id) : p.buy_price; // harga dasar saat itu
+    let cost = oldCost && oldCost.has(p.id) ? oldCost.get(p.id) : p.buy_price; // harga dasar saat itu
+    if (i.cost != null && i.cost !== '') { cost = round2(Number(i.cost)); if (!(cost >= 0)) throw err(400, `Harga dasar ${p.name} tidak valid`); } // diubah di form faktur (hanya untuk transaksi ini)
     // centang pajak per baris: dari isian; bila tidak dikirim, mengikuti pengaturan bebas pajak di master barang
     const flag = (v, free) => (v == null || v === '' ? (free ? 0 : 1) : (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0));
     lines.push({ p, qty, price, total, name, unit, cost, ppn_on: flag(i.ppn, p.no_ppn), pph_on: 1 });
@@ -101,7 +115,7 @@ router.post('/', wrap(async (req, res) => {
   const id = await db.tx(async (t) => {
     const customer_id = await checkCustomer(t, b);
     const { lines, subtotal } = await buildLines(t, req.sid, h.type, h.items, null);
-    const x = pphLib.calcTax(lines, h.tx.ppn_mode, h.tx.ppn_rate); const hp = pphLib.calc(h.type, h.pay_type, x.dpp);
+    const o = readOverrides(b); const x = withOverrides(pphLib.calcTax(lines, h.tx.ppn_mode, h.tx.ppn_rate), h.tx.ppn_mode, o); const hp0 = pphLib.calc(h.type, h.pay_type, x.dpp); const hp = o.pph != null ? { rate: 0, pph: o.pph } : hp0; // PPH manual dari form menggantikan hitungan UP/LS
     const paid = round2(Math.max(num(b.paid), 0));
     if (paid > x.total) throw err(400, 'Pembayaran melebihi total');
     const method = paid >= x.total && x.total > 0 ? payMethod : 'KREDIT';
@@ -153,7 +167,7 @@ router.put('/:id(\\d+)', wrap(async (req, res) => {
     const oldCost = new Map(); const oldQty = new Map(); const oldPrice = new Map();
     for (const o of old) { if (!oldCost.has(o.product_id)) { oldCost.set(o.product_id, o.cost); oldPrice.set(o.product_id, o.price); } oldQty.set(o.product_id, round3((oldQty.get(o.product_id) || 0) + o.qty)); }
     const { lines, subtotal } = await buildLines(t, req.sid, h.type, h.items, oldCost, h.type === s.kind ? oldPrice : null);
-    const x = pphLib.calcTax(lines, h.tx.ppn_mode, h.tx.ppn_rate); const hp = pphLib.calc(h.type, h.pay_type, x.dpp);
+    const o = readOverrides(b); const x = withOverrides(pphLib.calcTax(lines, h.tx.ppn_mode, h.tx.ppn_rate), h.tx.ppn_mode, o); const hp0 = pphLib.calc(h.type, h.pay_type, x.dpp); const hp = o.pph != null ? { rate: 0, pph: o.pph } : hp0; // PPH manual dari form menggantikan hitungan UP/LS
     if (x.total < s.paid) throw err(400, `Total baru (${x.total}) lebih kecil dari yang sudah dibayar (${s.paid}). Ubah dulu pembayarannya`);
 
     let sale_no = String(b.doc_no || '').trim().slice(0, 30) || s.sale_no;

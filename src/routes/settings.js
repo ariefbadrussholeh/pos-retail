@@ -20,7 +20,7 @@ router.get('/logo', wrap(async (req, res) => {
 }));
 router.get('/templates', auth, (req, res) => res.json(Object.entries(require('../templates')).map(([id, t]) => ({ id, label: t.label }))));
 // + aturan toko (services/store-rules.js): jenis penjualan faktur yang tersedia
-const withRules = async (req) => ({ ...(await settings.get(req.sid)), faktur_types: require('../services/store-rules').fakturTypes(req.store.code) });
+const withRules = async (req) => ({ ...(await settings.get(req.sid)), faktur_types: require('../services/store-rules').fakturTypes(req.store.code), pph_rates: require('../services/pph').RATES });
 router.get('/', auth, wrap(async (req, res) => res.json(await withRules(req))));
 router.put('/', auth, owner, wrap(async (req, res) => { stores.clear(); await settings.save(req.sid, req.body || {}); res.json(await withRules(req)); }));
 module.exports = router;

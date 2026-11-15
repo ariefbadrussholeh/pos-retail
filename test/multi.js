@@ -75,6 +75,7 @@ module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
   const items = [{ product_id: pB.id, qty: 100, price: 16000 }, { product_id: pB2.id, qty: 100, price: 27000, name: 'Plastik Sampah Hitam Ukuran 90x120', unit: 'Pak' }];
   assert.equal((await A.get('/api/invoices/next-no?date=2026-10-08')).no, '01 / X / AJS / 2026'); ok('pratinjau nomor mengikuti format');
   const base1 = { type: 'INAPROC', customer_id: cu.id, doc_date: '2026-10-08', due_date: '2026-11-27', contract_no: '440/1/KTR/2026', contract_date: '2026-09-01', items };
+  const round = (v) => Math.round(v * 100) / 100;
   const INC = { tax_mode: 'INCLUDE', tax_rate: 11 };
   const sB0 = await stockOf(pB.id);
   const i1 = await A.post('/api/invoices', { ...base1, ...INC, discount: 99999 }); assert.equal(i1.code, 201); auto++;
@@ -104,6 +105,15 @@ module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
   const exLS = await A.post('/api/invoices', { ...ex, pay_type: 'LS' }); auto++; const exUP = await A.post('/api/invoices', { ...ex, pay_type: 'UP' }); auto++;
   assert.deepEqual([exLS.subtotal, exLS.tax, exLS.total, exLS.pph, exLS.pay_type], [29065000, 569030, 29634030, 435975, 'LS']); assert.deepEqual([exUP.total, exUP.pph, exUP.pay_type], [29634030, 145325, 'UP']);
   assert.equal((await A.post('/api/invoices', { ...ex, pay_type: 'XX' })).code, 400); ok('contoh pemilik: total 29.634.030; PPH LS 435.975 dan UP 145.325 (hanya laporan)');
+  // nilai manual (1.9): subtotal, PPN, total, PPH, dan harga dasar per baris boleh diisi sendiri
+  const mo1 = await A.post('/api/invoices', { ...ex, pay_type: 'UP', subtotal: 29065100, tax: 569031, pph: 145000, items: [{ ...ex.items[0], cost: 4000000 }, ex.items[1]] });
+  assert.deepEqual([mo1.subtotal, mo1.tax, mo1.total, mo1.pph, mo1.items[0].cost], [29065100, 569031, 29634131, 145000, 4000000]);
+  const mo2 = await A.post('/api/invoices', { ...ex, total: 29634000, pph: 0 }); assert.deepEqual([mo2.subtotal, mo2.tax, mo2.total, mo2.pph], [29065000, 569030, 29634000, 0]);
+  assert.equal((await A.post('/api/invoices', { ...ex, tax: -5 })).code, 400); assert.equal((await A.post('/api/invoices', { ...ex, pph: 'abc' })).code, 400); assert.equal((await A.post('/api/invoices', { ...ex, items: [{ ...ex.items[0], cost: -1 }, ex.items[1]] })).code, 400);
+  const mo3 = await A.put('/api/invoices/' + mo1.id, { ...ex, pay_type: 'UP', pph: 99000, items: ex.items }); // tanpa subtotal/PPN/total manual -> kembali otomatis; PPH manual baru; harga dasar lama dipertahankan
+  assert.deepEqual([mo3.subtotal, mo3.tax, mo3.total, mo3.pph, mo3.items[0].cost], [29065000, 569030, 29634030, 99000, 4000000]);
+  const rdm = await A.get('/api/reports/sales_detail?from=2026-10-08&to=2026-10-08'); const rmo = rdm.rows.find((x2) => x2.id === mo3.id); assert.equal(rmo.pph, 99000); assert.equal(rmo.profit, round(rmo.total - rmo.tax - 99000 - rmo.hpp));
+  await A.del('/api/invoices/' + mo1.id); await A.del('/api/invoices/' + mo2.id); ok('nilai manual: subtotal/PPN/total/PPH/harga dasar per baris; kosong = otomatis; PPH manual masuk laporan');
   assert.equal((await A.post('/api/invoices', { ...base1, tax_mode: 'KOSONG' })).code, 400); assert.equal((await A.post('/api/invoices', { ...base1, tax_mode: 'EXCLUDE', tax_rate: 101 })).code, 400); ok('mode & tarif pajak divalidasi');
   // ---- barang tidak kena pajak dalam satu nota (centang per baris) + default dari master barang
   const mx1 = await A.post('/api/invoices', { ...base1, type: 'SP', tax_mode: 'EXCLUDE', tax_rate: 11, items: [{ product_id: pB.id, qty: 10 }, { product_id: pB2.id, qty: 1, ppn: 0 }] }); auto++;

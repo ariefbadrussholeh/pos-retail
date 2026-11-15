@@ -8,6 +8,7 @@ const stores = require('../services/stores');
 const settings = require('../services/settings');
 const { auth, owner } = require('../middleware/auth');
 const { wrap, err } = require('../services/util');
+const { exportBackup } = require('../services/backup');
 
 router.use(auth, owner);
 const DATA_TABLES = TABLES.filter((t) => t !== 'app_meta'); // urutan sudah mengikuti dependensi FK
@@ -17,26 +18,7 @@ router.get('/', wrap(async (req, res) => {
   res.set({ 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="backup-pos-${stamp}.json.gz"` });
   const gz = zlib.createGzip(); gz.pipe(res);
   const write = (s) => new Promise((ok) => (gz.write(s) ? ok() : gz.once('drain', ok)));
-  await write(`{"app":"pos-retail","schema":${VERSION},"exported_at":${JSON.stringify(db.now())},"driver":"${db.client}","tables":{`);
-  let first = true;
-  for (const t of DATA_TABLES) {
-    await write(`${first ? '' : ','}${JSON.stringify(t)}:[`);
-    first = false;
-    if (t === 'sale_docs') { // berkas besar: baca per beberapa baris agar memori kecil
-      let last = 0; let n = 0;
-      for (;;) {
-        const rows = await db.query('SELECT * FROM sale_docs WHERE id > ? ORDER BY id LIMIT 10', [last]);
-        if (!rows.length) break;
-        await write((n++ ? ',' : '') + rows.map((r) => JSON.stringify(r)).join(','));
-        last = rows[rows.length - 1].id;
-      }
-    } else {
-      const rows = await db.query(`SELECT * FROM ${t}`);
-      for (let i = 0; i < rows.length; i += 500) await write((i ? ',' : '') + rows.slice(i, i + 500).map((r) => JSON.stringify(r)).join(','));
-    }
-    await write(']');
-  }
-  await write('}}');
+  await exportBackup(write);
   gz.end();
 }));
 

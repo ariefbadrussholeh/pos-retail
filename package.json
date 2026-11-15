@@ -1,8 +1,8 @@
 {
   "name": "pos-retail",
-  "version": "1.8.4",
+  "version": "1.9.0",
   "private": true,
-  "description": "POS toko retail: Express.js + Supabase (Postgres)",
+  "description": "POS toko retail: Express.js + Postgres/MySQL, atau database tertanam untuk pemasangan offline",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -15,13 +15,18 @@
     "seed:ardana": "node scripts/seed-ardana.js",
     "seed:rizky": "node scripts/seed-rizky.js",
     "seed:ecatalog": "node scripts/seed-ecatalog.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js",
+    "backup": "node scripts/backup-cli.js",
+    "patch": "node scripts/apply-patch.js",
+    "sql": "node scripts/sql-cli.js",
+    "reset:password": "node scripts/reset-password.js"
   },
   "engines": {
     "node": ">=18"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@electric-sql/pglite": "^0.5.13",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
@@ -34,7 +39,6 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.13",
     "@electric-sql/pglite-socket": "^0.2.16"
   }
 }

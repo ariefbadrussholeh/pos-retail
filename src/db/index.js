@@ -59,16 +59,18 @@ if (cfg.dbClient === 'mysql') {
     close: () => pool.end(),
   };
 } else {
-  const { Pool, types } = require('pg');
-  types.setTypeParser(1700, (v) => parseFloat(v)); // numeric
-  types.setTypeParser(20, (v) => parseInt(v, 10)); // bigint
-  types.setTypeParser(1114, (v) => v.slice(0, 19)); // timestamp
-  types.setTypeParser(1082, (v) => v); // date
-  const pool = new Pool({
-    connectionString: cfg.dbUrl, max: cfg.poolMax,
-    ssl: wantSsl() ? { rejectUnauthorized: false } : false,
-    idleTimeoutMillis: 30000,
-  });
+  const parsers = { 1700: (v) => parseFloat(v), 20: (v) => parseInt(v, 10), 1114: (v) => v.slice(0, 19), 1082: (v) => v }; // numeric, bigint, timestamp, date
+  let pool;
+  if (cfg.dbEmbedded) pool = require('./embedded')(cfg.dbUrl, parsers);
+  else {
+    const { Pool, types } = require('pg');
+    for (const [oid, fn] of Object.entries(parsers)) types.setTypeParser(+oid, fn);
+    pool = new Pool({
+      connectionString: cfg.dbUrl, max: cfg.poolMax,
+      ssl: wantSsl() ? { rejectUnauthorized: false } : false,
+      idleTimeoutMillis: 30000,
+    });
+  }
   const conv = (sql) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
   const wrap = (c) => ({
     async query(sql, p = []) { return (await c.query(conv(sql), p)).rows; },

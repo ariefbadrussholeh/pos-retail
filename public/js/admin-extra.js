@@ -69,7 +69,7 @@
     if (sale) {
       const ps = await Promise.all([...new Set(sale.items.map((i) => i.product_id))].map((id) => POS.get('/api/products/' + id).catch(() => null)));
       const pm = new Map(ps.filter(Boolean).map((p) => [p.id, p]));
-      lines = sale.items.map((i) => { const p = pm.get(i.product_id) || {}; return { product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, stock: p.stock || 0, price_ekatalog: p.price_ekatalog || 0, price_sp: p.price_sp || 0, price_langsung: p.price_langsung || 0, qty: i.qty, price: i.price, savedPrice: i.price, edited: true, ppn_on: i.ppn_on !== 0 }; });
+      lines = sale.items.map((i) => { const p = pm.get(i.product_id) || {}; return { product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, stock: p.stock || 0, price_ekatalog: p.price_ekatalog || 0, price_sp: p.price_sp || 0, price_langsung: p.price_langsung || 0, qty: i.qty, price: i.price, savedPrice: i.price, edited: true, ppn_on: i.ppn_on !== 0, cost: i.cost }; });
     }
     if (sale && !customers.some((c) => c.id === sale.customer_id)) customers = [...customers, { id: sale.customer_id, name: sale.customer_name }];
     el.innerHTML = A.head(sale ? 'Ubah penjualan ' + sale.sale_no : 'Penjualan Faktur baru', 'Faktur di luar POS. Harga diambil dari harga e-katalog / SP / langsung di master barang (bukan harga jual POS).', '<a href="#/invoices"><button>Kembali</button></a>') + `
@@ -94,7 +94,13 @@
     : `<div><label class="f">Dibayar di muka (Rp)</label><input id="i_paid" value="0" inputmode="decimal"><div class="hint">0 = belum dibayar, otomatis tercatat sebagai piutang.</div></div>
         <div><label class="f">Metode pembayaran</label><select id="i_method">${Object.entries(POS.METHOD).filter(([k]) => k !== 'KREDIT').map(([k, v]) => `<option value="${k}" ${k === 'TRANSFER' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`}
         <div class="span2"><label class="f">Catatan</label><input id="i_note" value="${sale ? esc(sale.note || '') : ''}"></div>
-      </div><div id="i_tot" style="margin-top:14px"></div><div id="i_err" class="err hidden"></div></div>
+      </div><div id="i_tot" class="tot itot" style="margin-top:14px">
+        <div><span>Subtotal</span><input data-t="subtotal" class="r mono" inputmode="decimal" aria-label="Subtotal"></div>
+        <div><span id="i_t_taxl">PPN</span><input data-t="tax" class="r mono" inputmode="decimal" aria-label="PPN"></div>
+        <div class="g"><span>Total</span><input data-t="total" class="r mono" inputmode="decimal" aria-label="Total"></div>
+        <div><span>PPH <small class="muted">(hanya laporan, tidak dicetak)</small></span><input data-t="pph" class="r mono" inputmode="decimal" aria-label="PPH"></div>
+        <div class="itot-foot"><span class="hint">Semua angka bisa diubah sendiri (kotak bergaris oranye = manual). PPH awalnya usulan dari UP/LS.</span><button type="button" class="sm" id="i_reset">Reset perhitungan</button></div>
+      </div><div id="i_t_extra"></div><div id="i_err" class="err hidden"></div></div>
       <div class="sticky-save"><button class="primary" id="i_save">${sale ? 'Simpan perubahan' : 'Simpan penjualan'} <kbd>Ctrl+S</kbd></button></div>`;
     if (sale) { $('#i_tax', el).value = sale.tax_mode || 'NONE'; if (sale.pay_type) $('#i_pay', el).value = sale.pay_type; }
 
@@ -119,13 +125,13 @@
     const refPrice = (l) => (sale && type === origType && l.savedPrice != null ? l.savedPrice : num(l[PRICE_KEY[type]]));
     function draw() {
       const ed = editable();
-      itemsEl.innerHTML = `<table class="t items"><thead><tr><th>Nama barang</th><th style="width:84px">Satuan</th><th class="r" style="width:90px">Qty</th><th class="r" style="width:140px">${PRICE_NAME[type]}</th><th class="r" style="width:130px">Jumlah</th><th class="c" style="width:48px" title="Kena PPN">PPN</th><th style="width:44px"></th></tr></thead><tbody>${lines.map((l, n) => `<tr data-n="${n}"><td>${ed ? `<input data-k="name" value="${esc(l.name)}">` : esc(l.name)}${refPrice(l) > 0 ? '' : `<div class="hint" style="color:var(--red)">${PRICE_NAME[type]} belum diisi di master barang</div>`}<div class="muted" style="font-size:11.5px">${esc(l.sku)} &middot; stok ${nf(l.stock)}</div></td><td>${ed ? `<input data-k="unit" value="${esc(l.unit)}">` : esc(l.unit)}</td><td><input class="r mono" data-k="qty" value="${esc(l.qty)}" inputmode="decimal"></td><td class="r">${ed ? `<input class="r mono" data-k="price" value="${esc(l.price)}" inputmode="decimal">${num(l.price) !== refPrice(l) ? `<div class="muted" style="font-size:11.5px">e-katalog ${money(refPrice(l))}</div>` : ''}` : `<span class="mono">${money(l.price)}</span>`}</td><td class="r mono" data-lt>${money(lineTotal(l))}</td><td class="c"><input type="checkbox" data-k="ppn" ${l.ppn_on ? 'checked' : ''} title="Kena PPN"></td><td><button class="sm danger" data-del title="Hapus baris">&times;</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted center" style="padding:18px">Belum ada barang. Tekan Insert atau klik Tambah barang.</td></tr>'}</tbody></table><div style="margin-top:10px"><button data-add>Tambah barang <kbd>Insert</kbd></button></div>`;
+      itemsEl.innerHTML = `<table class="t items"><thead><tr><th>Nama barang</th><th style="width:84px">Satuan</th><th class="r" style="width:90px">Qty</th><th class="r" style="width:140px">${PRICE_NAME[type]}</th><th class="r" style="width:130px">Jumlah</th><th class="c" style="width:48px" title="Kena PPN">PPN</th><th style="width:44px"></th></tr></thead><tbody>${lines.map((l, n) => `<tr data-n="${n}"><td>${ed ? `<input data-k="name" value="${esc(l.name)}">` : esc(l.name)}${refPrice(l) > 0 ? '' : `<div class="hint" style="color:var(--red)">${PRICE_NAME[type]} belum diisi di master barang</div>`}<div class="muted" style="font-size:11.5px">${esc(l.sku)} &middot; stok ${nf(l.stock)} &middot; harga dasar <input data-k="cost" class="mono costin" value="${esc(l.cost ?? 0)}" inputmode="decimal" title="Harga dasar (HPP) untuk transaksi ini saja; master barang tidak berubah"></div></td><td>${ed ? `<input data-k="unit" value="${esc(l.unit)}">` : esc(l.unit)}</td><td><input class="r mono" data-k="qty" value="${esc(l.qty)}" inputmode="decimal"></td><td class="r">${ed ? `<input class="r mono" data-k="price" value="${esc(l.price)}" inputmode="decimal">${num(l.price) !== refPrice(l) ? `<div class="muted" style="font-size:11.5px">e-katalog ${money(refPrice(l))}</div>` : ''}` : `<span class="mono">${money(l.price)}</span>`}</td><td class="r mono" data-lt>${money(lineTotal(l))}</td><td class="c"><input type="checkbox" data-k="ppn" ${l.ppn_on ? 'checked' : ''} title="Kena PPN"></td><td><button class="sm danger" data-del title="Hapus baris">&times;</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted center" style="padding:18px">Belum ada barang. Tekan Insert atau klik Tambah barang.</td></tr>'}</tbody></table><div style="margin-top:10px"><button data-add>Tambah barang <kbd>Insert</kbd></button></div>`;
       tot();
     }
     async function add() {
       const p = await A.pickProduct({ categories: true }); if (!p) return;
       const ex = lines.find((l) => l.product_id === p.id);
-      if (ex) ex.qty = num(ex.qty) + 1; else { const l = { product_id: p.id, sku: p.sku, name: p.name, unit: p.unit, stock: p.stock, price_ekatalog: p.price_ekatalog, price_sp: p.price_sp, price_langsung: p.price_langsung, qty: 1, edited: false, ppn_on: !p.no_ppn }; l.price = num(l[PRICE_KEY[type]]); lines.push(l); }
+      if (ex) ex.qty = num(ex.qty) + 1; else { const l = { product_id: p.id, sku: p.sku, name: p.name, unit: p.unit, stock: p.stock, price_ekatalog: p.price_ekatalog, price_sp: p.price_sp, price_langsung: p.price_langsung, qty: 1, edited: false, ppn_on: !p.no_ppn, cost: p.buy_price || 0 }; l.price = num(l[PRICE_KEY[type]]); lines.push(l); }
       draw();
     }
     itemsEl.addEventListener('click', (e) => { if (e.target.closest('[data-add]')) add(); const d = e.target.closest('[data-del]'); if (d) { lines.splice(+d.closest('tr').dataset.n, 1); draw(); } });
@@ -144,27 +150,46 @@
     $('#i_type', el).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); });
 
     // ----- ringkasan (rumus sama dengan server) -----
-    function calc() {
+    const up = (x) => Math.ceil(Math.round(x * 1e6) / 1e6); // bulatkan ke atas, sama dengan server
+    const RATES = S.pph_rates || { UP: 0.5, LS: 1.5 };
+    // angka yang diisi manual (man) menggantikan hitungan otomatis; "Reset perhitungan" mengembalikan semuanya ke otomatis
+    const man = { subtotal: false, tax: false, total: false, pph: false }; const mval = { subtotal: 0, tax: 0, total: 0, pph: 0 };
+    function auto() {
       const pm = $('#i_tax', el).value; const pr = num($('#i_taxr', el).value);
-      const up = (x) => Math.ceil(Math.round(x * 1e6) / 1e6); // bulatkan ke atas, sama dengan server
-      let sub = 0; let ppn = 0;
+      let sub = 0; let ppn = 0; let dppT = 0;
       for (const l of lines) { // DPP per baris, PPN hanya untuk baris yang dicentang
         const t = lineTotal(l); sub += t;
         const onN = pm !== 'NONE' && l.ppn_on;
         const dpp = t / (onN && pm === 'INCLUDE' ? 1 + pr / 100 : 1);
-        if (onN) ppn += dpp * pr / 100;
+        dppT += dpp; if (onN) ppn += dpp * pr / 100;
       }
-      sub = up(sub); const tax = up(ppn);
-      const total = sub + (pm === 'EXCLUDE' ? tax : 0);
-      return { subtotal: sub, tax, total, paid: sale ? sale.paid : num($('#i_paid', el).value), pm, pr, taxLabel: `PPN ${pr}%${pm === 'INCLUDE' ? ' (termasuk)' : ''}` };
+      const rate = type === 'INAPROC' ? RATES[$('#i_pay', el).value] || 0 : 0; // usulan PPH dari UP/LS (hanya INAPROC)
+      return { pm, pr, sub: up(sub), tax: up(ppn), pph: up(dppT * rate / 100) };
     }
+    function calc() {
+      const a = auto();
+      const subtotal = man.subtotal ? mval.subtotal : a.sub; const tax = man.tax ? mval.tax : a.tax;
+      const total = man.total ? mval.total : r2(subtotal + (a.pm === 'EXCLUDE' ? tax : 0));
+      const pph = man.pph ? mval.pph : a.pph;
+      return { subtotal, tax, total, pph, pm: a.pm, pr: a.pr, paid: sale ? sale.paid : num($('#i_paid', el).value) };
+    }
+    const T = (k) => $('#i_tot [data-t=' + k + ']', el);
     function tot() {
       const c = calc();
       $('#i_taxr', el).disabled = c.pm === 'NONE';
       itemsEl.querySelectorAll('input[data-k=ppn]').forEach((x) => { x.disabled = c.pm === 'NONE'; });
-      $('#i_tot', el).innerHTML = A.totalsBox(c) + (c.paid && c.paid < c.total ? `<div class="muted" style="text-align:right;margin-top:6px">Sisa tagihan (piutang): <b class="mono">${money(c.total - c.paid)}</b></div>` : '');
+      for (const k of ['subtotal', 'tax', 'total', 'pph']) { const inp = T(k); inp.classList.toggle('man', man[k]); if (!man[k]) inp.value = nf(c[k]); }
+      $('#i_t_taxl', el).textContent = `PPN ${c.pr}%${c.pm === 'INCLUDE' ? ' (termasuk)' : ''}`;
+      $('#i_reset', el).disabled = !Object.values(man).some(Boolean);
+      $('#i_t_extra', el).innerHTML = c.paid && c.paid < c.total ? `<div class="muted" style="text-align:right;margin-top:6px">Sisa tagihan (piutang): <b class="mono">${money(c.total - c.paid)}</b></div>` : '';
     }
-    ['#i_tax', '#i_taxr', '#i_paid'].forEach((s) => { const n = $(s, el); if (n) { n.addEventListener('input', tot); n.addEventListener('change', tot); } });
+    $('#i_tot', el).addEventListener('input', (e) => { const k = e.target.dataset.t; if (!k) return; man[k] = true; mval[k] = num(e.target.value); tot(); });
+    $('#i_reset', el).onclick = () => { for (const k of Object.keys(man)) man[k] = false; tot(); };
+    if (sale) { // faktur yang diubah: angka tersimpan yang berbeda dari hitungan otomatis ditandai manual
+      const a = auto(); const mark = (k, stored, av) => { if (Math.abs(stored - av) > 0.5) { man[k] = true; mval[k] = stored; T(k).value = nf(stored); } };
+      mark('subtotal', sale.subtotal, a.sub); mark('tax', sale.tax, a.tax); mark('total', sale.total, r2(sale.subtotal + (a.pm === 'EXCLUDE' ? sale.tax : 0))); mark('pph', sale.pph || 0, a.pph);
+    }
+    ['#i_tax', '#i_taxr', '#i_paid', '#i_pay'].forEach((s) => { const n = $(s, el); if (n) { n.addEventListener('input', tot); n.addEventListener('change', tot); } });
     setType(type);
 
     async function save() {
@@ -174,7 +199,8 @@
         type, customer_id: $('#i_cust', el).value, doc_no: $('#i_no', el).value.trim(), doc_date: $('#i_date', el).value, due_date: $('#i_due', el).value || null,
         contract_no: $('#i_ctr', el).value.trim(), contract_date: $('#i_ctrd', el).value || null,
         tax_mode: c.pm, tax_rate: c.pr, pay_type: type === 'INAPROC' ? $('#i_pay', el).value : null, note: $('#i_note', el).value,
-        items: lines.map((l) => ({ product_id: l.product_id, name: l.name, unit: l.unit, qty: num(l.qty), price: type === 'INAPROC' ? num(l.price) : undefined, ppn: l.ppn_on ? 1 : 0 })),
+        pph: c.pph, subtotal: man.subtotal ? mval.subtotal : undefined, tax: man.tax ? mval.tax : undefined, total: man.total ? mval.total : undefined, // hanya yang diubah manual
+        items: lines.map((l) => ({ product_id: l.product_id, name: l.name, unit: l.unit, qty: num(l.qty), price: type === 'INAPROC' ? num(l.price) : undefined, ppn: l.ppn_on ? 1 : 0, cost: num(l.cost) })),
       };
       if (!sale) { body.paid = c.paid; body.method = $('#i_method', el).value; }
       try {

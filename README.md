@@ -4,6 +4,10 @@ Aplikasi kasir dan stok toko retail. Express.js, Postgres (Supabase) atau MySQL/
 
 Fitur: multi toko, penjualan INAPROC (faktur ke instansi + dokumen pendukung), backup & restore, template dokumen per toko, kasir keyboard-first, stok, penerimaan, pembelian, opname (tanpa approval), hutang/piutang, dashboard, laporan Excel, PDF surat jalan / invoice / permohonan pembayaran, cetak struk (browser dan ESC/POS), scanner barcode, barcode EAN-13 otomatis, identitas toko (nama, alamat, logo) yang dipakai di seluruh aplikasi dan dokumen.
 
+## Pemasangan offline di Windows
+
+Tanpa instal database, satu klik untuk instal/jalankan/update/backup/patch: lihat **[docs/OFFLINE-WINDOWS.md](docs/OFFLINE-WINDOWS.md)** (`install.bat`, `jalankan.bat`, `update.bat`, `update-zip.bat`, `backup.bat`, `terapkan-patch.bat`, `reset-password.bat`). Database tertanam dipilih dengan `DATABASE_URL=pglite:./data/pgdata`; folder `patches/` dipakai untuk mengubah data client dari jauh. Skrip `.bat` ditulis tanpa uji di Windows sungguhan: coba dulu di satu komputer sebelum dibagikan.
+
 ## Mulai
 
 ```bash
@@ -24,6 +28,7 @@ Login awal: `owner` / `owner123` (dari `ADMIN_USER` / `ADMIN_PASSWORD`). **Seger
 | Supabase (Postgres) | `postgresql://postgres:PASSWORD@db.xxxx.supabase.co:5432/postgres` |
 | Supabase pooler | `postgresql://postgres.xxxx:PASSWORD@aws-0-xx.pooler.supabase.com:6543/postgres` |
 | MySQL / MariaDB | `mysql://user:password@127.0.0.1:3306/pos_retail` |
+| Tertanam (offline, tanpa instal) | `pglite:./data/pgdata` |
 
 Driver dipilih otomatis dari awalan URL. Untuk MySQL buat database kosong dulu (`CREATE DATABASE pos_retail CHARACTER SET utf8mb4;`), lalu `npm run db:init`.
 
@@ -120,6 +125,12 @@ Seeder master barang dari Excel: `npm run seed:ecatalog` (89 barang bernama; 11 
 
 Di form barang, di bawah tiap input harga jual (POS, E-Katalog, SP, Langsung, grosir) tampil **panduan laba** terhadap harga dasar: hijau "Laba Rp X (Y%)" bila untung, merah "Minus Rp X" bila rugi.
 
+## Penjualan Faktur: nilai manual (v1.9)
+
+Di form faktur, ringkasan di bawah (**Subtotal, PPN, Total, PPH**) berupa kotak isian: semuanya dihitung otomatis dan **boleh diubah sendiri** (kotak bergaris oranye = manual). Tombol **Reset perhitungan** mengembalikan semuanya ke hitungan otomatis. Total otomatis = subtotal + PPN (bila PPN ditambahkan) dari angka yang berlaku. **PPH** tidak dicetak di invoice/surat jalan/SPP dan tidak mengubah total: nilainya hanya masuk laporan, dan **angka yang diisi inilah dasar Laba Setelah PPH**. Pilihan UP/LS di awal form INAPROC hanya **usulan** isi awal PPH (UP 0,5%, LS 1,5% dari DPP); setelah PPH diisi manual, mengganti UP/LS tidak menimpanya (klik Reset untuk kembali ke usulan). PPH bisa diisi di semua jenis faktur (usulan hanya untuk INAPROC). Faktur yang dibuka lewat Ubah menandai angka yang berbeda dari hitungan otomatis sebagai manual.
+
+Di tiap baris barang ada kotak kecil **harga dasar** (seperti stok), awalnya harga dasar master, bisa diubah. Perubahan hanya berlaku untuk **transaksi itu** (HPP/laba laporan), master barang tidak berubah.
+
 ## Penjualan Faktur (di luar POS)
 
 Tiga jenis, hanya memengaruhi harga:
@@ -130,7 +141,7 @@ Tiga jenis, hanya memengaruhi harga:
 
 **Pajak**: hanya **PPN** yang ada di nota: *Tanpa*, *Ditambahkan ke harga*, atau *Sudah termasuk harga*, tarif bisa diubah (bawaan 11%). Dihitung dari harga sebelum pajak (DPP); bila "sudah termasuk", DPP = jumlah / (1 + tarif). **Semua hasil dibulatkan ke atas** ke rupiah penuh (mis. PPN 1.937,39 menjadi 1.938). Contoh: subtotal 29.065.000 + PPN 569.030 = total 29.634.030. Tidak ada batas Rp 2.000.000 dan tidak ada diskon. Satu kolom **No. Kontrak / SP**.
 
-**PPH tidak ada di nota** (tidak ada input, tidak tercetak di invoice, surat jalan, SPP, maupun layar detail). PPH hanya dihitung otomatis untuk **laporan**, dan hanya untuk penjualan **INAPROC (e-katalog)**: di awal form INAPROC ada pilihan **Metode pembayaran instansi: UP / LS**. Tarif: **UP 0,5%**, **LS 1,5%**, dikalikan DPP (nilai sebelum PPN, semua baris), dibulatkan ke atas. SP dan Langsung: PPH = 0. Tarif ada di `src/services/pph.js` (konstanta `RATES`). Catatan: PMK 34/PMK.010/2017 (diubah PMK 110/2018 dan PMK 41/2022) menyebut PPh 22 pembelian oleh bendahara pemerintah 1,5% dari harga pembelian di luar PPN tanpa membedakan UP dan LS; tarif UP 0,5% terbukti di invoice INAPROC (metode UP); tarif LS 1,5% belum ada contoh dokumennya. Dasar PPH adalah DPP seluruh nota (cocok dengan invoice INAPROC: 0,5% x 29.065.000 = 145.325 untuk UP; tarif 0,5% tertulis di invoice INAPROC); bila ada barang bebas PPN, hasilnya berbeda dari rumus "total / 1,11 x tarif" pada contoh Excel bendahara.
+**PPH tidak ada di nota** (tidak ada input, tidak tercetak di invoice, surat jalan, SPP, maupun layar detail). PPH hanya untuk **laporan**; sejak v1.9 nilainya diisi manual di form (lihat "nilai manual"), usulan awalnya otomatis untuk penjualan **INAPROC (e-katalog)**: di awal form INAPROC ada pilihan **Metode pembayaran instansi: UP / LS**. Tarif: **UP 0,5%**, **LS 1,5%**, dikalikan DPP (nilai sebelum PPN, semua baris), dibulatkan ke atas. SP dan Langsung: PPH = 0. Tarif ada di `src/services/pph.js` (konstanta `RATES`). Catatan: PMK 34/PMK.010/2017 (diubah PMK 110/2018 dan PMK 41/2022) menyebut PPh 22 pembelian oleh bendahara pemerintah 1,5% dari harga pembelian di luar PPN tanpa membedakan UP dan LS; tarif UP 0,5% terbukti di invoice INAPROC (metode UP); tarif LS 1,5% belum ada contoh dokumennya. Dasar PPH adalah DPP seluruh nota (cocok dengan invoice INAPROC: 0,5% x 29.065.000 = 145.325 untuk UP; tarif 0,5% tertulis di invoice INAPROC); bila ada barang bebas PPN, hasilnya berbeda dari rumus "total / 1,11 x tarif" pada contoh Excel bendahara.
 
 **Barang tidak kena pajak dalam satu nota**: tiap baris di form faktur punya kotak centang **PPN** (nonaktif bila mode PPN Tanpa). Baris yang tidak dicentang tidak dikenai PPN. Di master barang ada **Bebas PPN** (dipakai bersama semua toko) sebagai nilai awal centang itu; tetap bisa diubah per nota. Di PDF, barang bebas PPN diberi tanda `*` dengan catatan "* Barang bebas PPN".
 
@@ -237,7 +248,7 @@ Ganti `api/index.js` dengan entrypoint function Anda.
 DATABASE_URL=... node test/run.js     # database kosong; jalan di Postgres dan MySQL
 ```
 
-184 pemeriksaan end-to-end: auth dan role, penjualan (pajak, grosir, kredit, void, 8 penjualan paralel), pembelian, penerimaan, opname, barcode, laporan, Excel, PDF, multi toko (isolasi data), penjualan faktur (INAPROC/SP/Langsung, PPN dan PPH bebas, ubah dan hapus, piutang, void, dokumen pendukung), laporan PPN/PPH/laba, pelanggan/pemasok bersama, template dokumen, backup dan restore.
+185 pemeriksaan end-to-end: auth dan role, penjualan (pajak, grosir, kredit, void, 8 penjualan paralel), pembelian, penerimaan, opname, barcode, laporan, Excel, PDF, multi toko (isolasi data), penjualan faktur (INAPROC/SP/Langsung, PPN dan PPH bebas, ubah dan hapus, piutang, void, dokumen pendukung), laporan PPN/PPH/laba, pelanggan/pemasok bersama, template dokumen, backup dan restore.
 
 ## Struktur
 
