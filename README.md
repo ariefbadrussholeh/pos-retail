@@ -260,3 +260,8 @@ src/templates/ template PDF: default.js, ardana.js (+ gambar), index.js = daftar
 public/        index (login), pos.html (kasir), admin.html (panel owner)
 scripts/       init-db, seed, seed-ardana
 ```
+
+## Catatan 1.9.1 — pemisah halaman PDF invoice
+- `src/templates/ardana.js`: konstanta `LIMIT` (batas bawah isi), `room()` sebelum blok total (detail pembayaran + tabel total + terbilang dijaga utuh satu halaman), dan `signatures()` (blok tanda tangan utuh, butuh ±80pt).
+- `src/templates/rizky.js`: `room()` sebelum `totals()` dengan pola yang sama.
+- Blok total tidak lagi ikut terdorong ke halaman baru hanya karena tanda tangan tidak muat; tanda tangan pindah sendiri bila perlu.

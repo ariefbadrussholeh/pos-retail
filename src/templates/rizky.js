@@ -123,7 +123,8 @@ function invoice(doc, s, d) {
   if (SHOW_PPH && d.pph) list.push([pphLabel(d).toUpperCase(), d.pph]);
   list.push(['JUMLAH', d.total, true]);
   if (d.paid && d.paid < d.total) { list.push(['DIBAYAR', d.paid]); list.push(['SISA', d.total - d.paid, true]); }
-  y = room(doc, y, list.length * 22 + 150);
+  // blok ringkasan (total + terbilang + kotak catatan) dijaga utuh; tanda tangan punya pengecekan sendiri (fungsi signs)
+  y = room(doc, y, list.length * 22 + 8 + 12 + 24 + 42);
   y = totals(doc, cols, y, list) + 8;
   { const en = exemptNote(d); if (en) { doc.font('Helvetica').fontSize(8.5).fillColor(C.body); text(doc, en, X0, y); y += 12; } }
   doc.font('Helvetica-Bold').fontSize(9).fillColor(C.dark); text(doc, 'Terbilang:', X0, y);

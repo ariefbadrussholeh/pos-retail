@@ -97,7 +97,7 @@ function table(doc, P, cols, rows, y0) {
 }
 function room(doc, y, h) { if (y + h > LIMIT) { doc.addPage(); return NEXT_TOP; } return y; }
 function signatures(doc, P, y, left, rightLabel, name, title) {
-  y = room(doc, y, 100);
+  y = room(doc, y, 80);
   doc.font('Helvetica').fontSize(9).fillColor(P.body);
   if (left) doc.text(left, X0 + 70, y, { width: 110, align: 'center' });
   doc.text(rightLabel, X1 - 170, y, { width: 150, align: 'center' });
@@ -128,7 +128,12 @@ function invoice(doc, s, d, imgs) {
   if (d.pph) tot.push([pphLabel(d), d.pph]);
   tot.push(['Total', d.total, true]);
   if (d.paid && d.paid < d.total) { tot.push(['Dibayar', d.paid]); tot.push(['Sisa', d.total - d.paid, true]); }
-  const bh = tot.length * 20 + 4; y = room(doc, y, Math.max(bh, 80) + 130);
+  const bh = tot.length * 20 + 4;
+  // Blok ringkasan (detail pembayaran + tabel total + terbilang) dijaga utuh dalam satu halaman. Tinggi yang dicadangkan HANYA blok ini;
+  // blok tanda tangan punya pengecekan sendiri (fungsi signatures) sehingga tidak ikut memaksa ringkasan pindah halaman.
+  doc.font('Helvetica-Oblique').fontSize(9); const tbH = doc.heightOfString(terbilang(d.total), { width: W - 52 });
+  let noteH = 0; if (s.doc_note) { doc.font('Helvetica').fontSize(8); noteH = doc.heightOfString(s.doc_note, { width: W }) + 4; }
+  y = room(doc, y, Math.max(bh, 80) + 6 + tbH + 6 + noteH);
   const bx = X1 - 215;
   doc.lineWidth(0.8).strokeColor(P.ink);
   tot.forEach(([k, v, bold], i) => {
