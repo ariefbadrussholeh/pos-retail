@@ -18,6 +18,7 @@ echo [3/3] Menyiapkan database...
 call node scripts\init-db.js
 if errorlevel 1 goto GAGAL
 echo.
+call server-autostart.bat x silent
 echo =====================================================
 echo SELESAI. Klik dua kali jalankan.bat untuk memulai.
 echo Login awal: owner / owner123  (segera ganti password)

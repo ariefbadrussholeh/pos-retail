@@ -22,6 +22,11 @@ const master = require('./routes/master');
 const purchasing = require('./routes/purchasing');
 const inventory = require('./routes/inventory');
 const reports = require('./routes/reports');
+// Cek kesehatan (dipakai script cek server); sebelum migrasi supaya cepat dan tidak butuh login
+app.get('/api/health', async (req, res) => {
+  try { await db.one('SELECT 1 AS ok'); res.json({ ok: true, version: require('../package.json').version, uptime: Math.round(process.uptime()), db: db.client }); }
+  catch (e) { res.status(503).json({ ok: false, error: e.message }); }
+});
 // Migrasi skema otomatis sekali per proses (penting untuk Vercel / deploy baru)
 app.use('/api', (req, res, next) => ensureSchema().then(() => next(), next));
 app.use('/api/auth', require('./routes/auth'));
@@ -61,5 +66,6 @@ app.use((e, req, res, next) => {
 if (require.main === module) {
   if (cfg.jwtSecret === 'dev-secret-change-me') console.warn('PERINGATAN: JWT_SECRET belum diatur di .env');
   app.listen(cfg.port, () => console.log(`POS berjalan di http://localhost:${cfg.port}  (db: ${db.client}, tz: ${cfg.tz})`));
+  require('./services/auto-backup').start(ensureSchema);
 }
 module.exports = app;

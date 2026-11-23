@@ -10,14 +10,20 @@ Tanpa instal database apa pun: data disimpan di folder `data\pgdata` (Postgres t
 ## Pemakaian harian
 | File | Fungsi |
 |---|---|
-| **jalankan.bat** | Backup otomatis (30 terakhir), menjalankan aplikasi, dan membuka browser. **Jangan tutup jendela hitam**; menutupnya menghentikan aplikasi. |
-| **update.bat** | `git pull` + komponen baru + migrasi database + patch. Backup dibuat dulu. Perlu internet. |
+| **jalankan.bat** | Membuka Chrome ke aplikasi, lalu jendelanya menutup sendiri. Server sudah hidup di background; bila belum (komputer baru dihidupkan) ia menyalakan dulu. |
+| **server-start.bat** | Menyalakan server di background lewat pm2 (restart otomatis bila mati). Jendela boleh ditutup. Dipakai juga untuk restart. |
+| **server-stop.bat** | Menghentikan server sepenuhnya. |
+| **server-cek.bat** | Cek kesehatan: server, database, jumlah restart otomatis, backup terakhir, log kesalahan. Bila tidak sehat, menawarkan menyalakan ulang. |
+| **server-autostart.bat** | Mendaftarkan server menyala otomatis tiap Windows login (sudah dilakukan install.bat). `server-autostart.bat hapus` untuk membatalkan. |
+| **update.bat** | `git pull` + komponen baru + migrasi database + patch. Server dihentikan sebentar lalu dinyalakan lagi. Perlu internet. |
 | **update-zip.bat** | Update tanpa internet: seret zip versi baru ke file ini (atau simpan sebagai `update.zip` di folder ini). `data`, `backups`, `.env` tidak disentuh. |
-| **backup.bat** | Backup manual ke folder `backups` lalu membuka foldernya. |
+| **backup.bat** | Backup tambahan sekarang ke folder `backups`. |
 | **terapkan-patch.bat** | Menerapkan berkas patch dari folder `patches` (lihat di bawah). |
 | **reset-password.bat** | Atur ulang password pengguna (mis. owner lupa password). |
 
-Semua skrip selain `jalankan.bat` butuh aplikasi **berhenti dulu** (database tertanam hanya boleh dibuka satu proses; bila masih berjalan akan muncul pesan "Database sedang dipakai"). Saat aplikasi berjalan, backup dan restore memakai menu **Backup & Restore** di aplikasi.
+**Backup harian otomatis**: server membuat satu backup per hari (bila berkas hari itu belum ada), disimpan 60 terakhir di folder `backups`. Matikan dengan `AUTO_BACKUP=0` di `.env`.
+
+Skrip yang menyentuh database langsung (update, backup, patch, reset password) menghentikan server sebentar dan menyalakannya lagi sendiri, karena database tertanam hanya boleh dibuka satu proses. Log server ada di folder `logs`.
 
 Alamat aplikasi: http://localhost:3000. Dari komputer lain di jaringan toko: `http://IP-KOMPUTER:3000` (izinkan port 3000 di Windows Firewall).
 

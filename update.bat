@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 title Update POS Retail
 echo ===== UPDATE POS RETAIL (git) =====
-echo Pastikan jendela jalankan.bat sudah ditutup.
+echo Server dihentikan sebentar dan dinyalakan lagi otomatis setelah update.
 echo.
 where git >nul 2>nul
 if errorlevel 1 (
@@ -16,6 +16,7 @@ if not exist .git (
   pause
   exit /b 1
 )
+call _jeda.bat
 echo [1/4] Backup sebelum update...
 call node scripts\backup-cli.js --keep=60
 if errorlevel 1 goto GAGAL
@@ -31,6 +32,7 @@ if errorlevel 1 goto GAGAL
 call node scripts\apply-patch.js
 if errorlevel 1 goto GAGAL
 echo.
+call _lanjut.bat
 echo UPDATE SELESAI. Klik jalankan.bat.
 pause
 exit /b 0

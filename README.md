@@ -265,3 +265,9 @@ scripts/       init-db, seed, seed-ardana
 - `src/templates/ardana.js`: konstanta `LIMIT` (batas bawah isi), `room()` sebelum blok total (detail pembayaran + tabel total + terbilang dijaga utuh satu halaman), dan `signatures()` (blok tanda tangan utuh, butuh ±80pt).
 - `src/templates/rizky.js`: `room()` sebelum `totals()` dengan pola yang sama.
 - Blok total tidak lagi ikut terdorong ke halaman baru hanya karena tanda tangan tidak muat; tanda tangan pindah sendiri bila perlu.
+
+## Catatan 1.9.2 — server background (pm2)
+- `jalankan.bat` hanya membuka Chrome; server dikelola `server-start.bat` / `server-stop.bat` / `server-cek.bat` / `server-autostart.bat` (pm2, konfigurasi di `ecosystem.config.js`, log di `logs/`).
+- Endpoint `GET /api/health` dipakai `scripts/server-check.js`.
+- Backup harian otomatis: `src/services/auto-backup.js` (dipanggil dari `src/server.js`); bukan lagi tiap `jalankan.bat`.
+- Update dari 1.9.x: `update-zip.bat` menjalankan `npm install` (perlu internet sekali untuk komponen pm2).

@@ -4,7 +4,7 @@ cd /d "%~dp0"
 title Update POS Retail dari file zip
 echo ===== UPDATE DARI FILE ZIP (tanpa internet) =====
 echo Pakai: seret file zip versi baru ke file ini, ATAU simpan zip bernama update.zip di folder ini.
-echo Pastikan jendela jalankan.bat sudah ditutup.
+echo Server dihentikan sebentar dan dinyalakan lagi otomatis setelah update.
 echo.
 set "ZIP=%~1"
 if "%ZIP%"=="" set "ZIP=%~dp0update.zip"
@@ -13,6 +13,7 @@ if not exist "%ZIP%" (
   pause
   exit /b 1
 )
+call _jeda.bat
 echo [1/5] Backup sebelum update...
 call node scripts\backup-cli.js --keep=60
 if errorlevel 1 goto GAGAL
@@ -29,7 +30,7 @@ if not exist "%SRC%\package.json" (
   goto GAGAL
 )
 echo [3/5] Menyalin berkas baru ^(data, backup, dan .env tidak disentuh^)...
-robocopy "%SRC%" "%~dp0." /E /XD "%SRC%\node_modules" "%SRC%\data" "%SRC%\backups" "%SRC%\.git" /XF .env update.zip /NFL /NDL /NJH /NJS /NP
+robocopy "%SRC%" "%~dp0." /E /XD "%SRC%\node_modules" "%SRC%\data" "%SRC%\backups" "%SRC%\.git" /XF .env update.zip update-zip.bat /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 goto GAGAL
 rmdir /s /q "%TMPD%"
 echo [4/5] Memasang komponen bila ada yang baru ^(butuh internet hanya jika ada komponen baru^)...
@@ -41,6 +42,7 @@ if errorlevel 1 goto GAGAL
 call node scripts\apply-patch.js
 if errorlevel 1 goto GAGAL
 echo.
+call _lanjut.bat
 echo UPDATE SELESAI. Klik jalankan.bat.
 pause
 exit /b 0

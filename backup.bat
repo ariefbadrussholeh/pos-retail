@@ -3,12 +3,16 @@ setlocal
 cd /d "%~dp0"
 title Backup POS Retail
 echo ===== BACKUP DATA =====
-echo Jendela jalankan.bat harus ditutup dulu. (Saat aplikasi berjalan, pakai menu Backup ^& Restore di aplikasi.)
+echo Backup harian sudah dibuat otomatis oleh server. Skrip ini untuk backup tambahan sekarang.
+echo Server dihentikan sebentar lalu dinyalakan lagi otomatis.
 echo.
+call _jeda.bat
 call node scripts\backup-cli.js --keep=100
-if errorlevel 1 (
+set "RC=%errorlevel%"
+call _lanjut.bat
+if not "%RC%"=="0" (
   echo.
-  echo Backup gagal. Tutup jendela jalankan.bat lalu coba lagi.
+  echo Backup gagal. Foto layar ini dan kirim ke penyedia aplikasi.
   pause
   exit /b 1
 )
