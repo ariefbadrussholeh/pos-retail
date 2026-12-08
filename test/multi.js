@@ -1,6 +1,9 @@
 // Pemeriksaan fitur 1.3-1.4: multi toko, penjualan INAPROC (+dokumen), template dokumen, pelanggan bersama, backup & restore.
 const zlib = require('zlib');
 module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
+  // Tes lama memakai harga bebas per faktur dan mengandalkan master tetap; update master (1.9.2) dimatikan di sini kecuali diminta eksplisit.
+  const quiet = (c) => { for (const m of ['post', 'put']) { const f = c[m].bind(c); c[m] = (u, b, ...r) => f(u, String(u).startsWith('/api/invoices') && b && b.update_master === undefined ? { ...b, update_master: false } : b, ...r); } return c; };
+  quiet(A);
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   // ---- multi toko
   const s1 = (await A.get('/api/auth/me')); assert.equal(s1.store.id, 1); assert.equal(s1.stores.length, 1); ok('toko pertama otomatis dibuat dan dipilih');
@@ -78,26 +81,26 @@ module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
   const round = (v) => Math.round(v * 100) / 100;
   const INC = { tax_mode: 'INCLUDE', tax_rate: 11 };
   const sB0 = await stockOf(pB.id);
-  const i1 = await A.post('/api/invoices', { ...base1, ...INC, discount: 99999 }); assert.equal(i1.code, 201); auto++;
+  const i1 = await A.post('/api/invoices', { ...base1, ...INC, discount: 99999, pay_type: 'LS' }); assert.equal(i1.code, 201); auto++;
   assert.equal(i1.sale_no, '01 / X / AJS / 2026'); assert.equal(i1.kind, 'INAPROC'); assert.equal(i1.subtotal, 4300000); assert.equal(i1.discount, 0); assert.equal(i1.tax_mode, 'INCLUDE'); assert.equal(i1.tax, 426127); assert.equal(i1.pph, 58109); assert.equal(i1.total, 4300000); assert.equal(i1.method, 'KREDIT'); assert.equal(i1.outstanding, 4300000); assert.equal(i1.contract_no, '440/1/KTR/2026');
   assert.equal(i1.items[0].cost, 10000); ok('INAPROC: harga bebas per baris, PPN sudah termasuk, tanpa diskon, jadi piutang, harga dasar saat itu tersimpan (cost)');
   assert.equal(i1.items[1].name, 'Plastik Sampah Hitam Ukuran 90x120'); assert.equal(i1.items[0].price, 16000); assert.equal((await A.get('/api/products/' + pB.id)).sell_price, 20000); ok('harga & nama INAPROC tidak mengubah master');
   assert.equal(await stockOf(pB.id), sB0 - 100); ok('faktur: stok berkurang');
-  const i2 = await A.post('/api/invoices', { ...base1, ...INC, items: [{ product_id: pB.id, qty: 1 }] }); auto++;
+  const i2 = await A.post('/api/invoices', { ...base1, ...INC, items: [{ product_id: pB.id, qty: 1 }], pay_type: 'LS' }); auto++;
   assert.equal(i2.items[0].price, 15525); assert.equal(i2.total, 15525); assert.equal(i2.tax, 1539); ok('INAPROC: harga default = Harga E-Katalog barang (bukan harga jual master)');
-  const i3 = await A.post('/api/invoices', { ...base1, type: 'SP', paid: 13800, method: 'TRANSFER', discount: 5000, items: [{ product_id: pB.id, qty: 1, price: 1 }] }); auto++;
-  assert.equal(i3.kind, 'SP'); assert.equal(i3.items[0].price, 13800); assert.equal(i3.total, 13800); assert.equal(i3.tax, 0); assert.equal(i3.tax_mode, 'NONE'); assert.equal(i3.pph_mode, 'NONE'); assert.equal(i3.method, 'TRANSFER'); assert.equal(i3.outstanding, 0); ok('SP: Harga SP terkunci (harga kiriman diabaikan), tanpa diskon, tanpa pajak bila tidak dipilih');
+  const i3 = await A.post('/api/invoices', { ...base1, type: 'SP', paid: 13800, method: 'TRANSFER', discount: 5000, items: [{ product_id: pB.id, qty: 1 }] }); auto++;
+  assert.equal(i3.kind, 'SP'); assert.equal(i3.items[0].price, 13800); assert.equal(i3.total, 13800); assert.equal(i3.tax, 0); assert.equal(i3.tax_mode, 'NONE'); assert.equal(i3.pph_mode, 'NONE'); assert.equal(i3.method, 'TRANSFER'); assert.equal(i3.outstanding, 0); ok('SP: harga default = Harga SP master, tanpa diskon, tanpa pajak bila tidak dipilih');
   const sp2 = await A.post('/api/invoices', { ...base1, type: 'SP', tax_mode: 'EXCLUDE', tax_rate: 11, items: [{ product_id: pB.id, qty: 1 }] }); auto++; assert.equal(sp2.tax, 1518); assert.equal(sp2.total, 15318); ok('SP: PPN ditambahkan');
   const big = [{ product_id: pB.id, qty: 200 }];
   const spNone = await A.post('/api/invoices', { ...base1, type: 'SP', tax_mode: 'NONE', items: big }); auto++; assert.equal(spNone.code, 201); assert.equal(spNone.subtotal, 2760000); assert.equal(spNone.tax, 0); assert.equal(spNone.total, 2760000);
   const lgNone = await A.post('/api/invoices', { ...base1, type: 'LANGSUNG', items: big }); auto++; assert.equal(lgNone.code, 201); assert.equal(lgNone.items[0].price, 13000); ok('batas Rp 2.000.000 dihapus: SP/Langsung di atas 2 juta boleh tanpa PPN');
   const spBig = await A.post('/api/invoices', { ...base1, type: 'SP', tax_mode: 'EXCLUDE', tax_rate: 11, items: big }); auto++; assert.equal(spBig.subtotal, 2760000); assert.equal(spBig.tax, 303600); assert.equal(spBig.total, 3063600); ok('SP: di atas Rp 2 juta dengan PPN ditambahkan');
-  const lg = await A.post('/api/invoices', { ...base1, type: 'LANGSUNG', items: [{ product_id: pB2.id, qty: 1, price: 5 }] }); auto++; assert.equal(lg.kind, 'LANGSUNG'); assert.equal(lg.total, 19550); ok('Langsung: Harga Langsung terkunci');
+  const lg = await A.post('/api/invoices', { ...base1, type: 'LANGSUNG', items: [{ product_id: pB2.id, qty: 1 }] }); auto++; assert.equal(lg.kind, 'LANGSUNG'); assert.equal(lg.total, 19550); ok('Langsung: harga default = Harga Langsung master');
   // PPN bebas di semua jenis; PPH tidak ada di nota (hanya laporan); semua hasil dibulatkan ke atas
   const pp1 = await A.post('/api/invoices', { ...base1, type: 'SP', tax_mode: 'EXCLUDE', tax_rate: 11, pph_mode: 'EXCLUDE', pph_rate: 1.5, items: [{ product_id: pB.id, qty: 10 }] }); auto++;
   assert.deepEqual([pp1.subtotal, pp1.tax, pp1.pph, pp1.total, pp1.pay_type], [138000, 15180, 0, 153180, null]); ok('PPN ditambahkan; input PPH diabaikan, SP tidak kena PPH laporan');
-  const pp2 = await A.post('/api/invoices', { ...base1, ...INC, items: [{ product_id: pB.id, qty: 1 }] }); auto++;
-  assert.deepEqual([pp2.subtotal, pp2.tax, pp2.pph, pp2.total, pp2.pay_type], [15525, 1539, 210, 15525, 'LS']); ok('PPN sudah termasuk (dibulatkan ke atas); INAPROC default LS: PPH 1,5% dari DPP');
+  const pp2 = await A.post('/api/invoices', { ...base1, ...INC, items: [{ product_id: pB.id, qty: 1 }], pay_type: 'LS' }); auto++;
+  assert.deepEqual([pp2.subtotal, pp2.tax, pp2.pph, pp2.total, pp2.pay_type], [15525, 1539, 210, 15525, 'LS']); ok('PPN sudah termasuk (dibulatkan ke atas); INAPROC PPH LS 1,5% dari DPP');
   const pp3 = await A.post('/api/invoices', { ...base1, type: 'LANGSUNG', tax_mode: 'INCLUDE', tax_rate: 11, items: [{ product_id: pB2.id, qty: 1 }] }); auto++;
   assert.deepEqual([pp3.tax, pp3.pph, pp3.total], [1938, 0, 19550]); ok('PPN dibulatkan ke atas (1937,39 menjadi 1938)');
   // contoh pemilik: subtotal 29.065.000 + PPN 569.030 = 29.634.030; PPH laporan UP 0,5% / LS 1,5% dari DPP
@@ -250,7 +253,7 @@ module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
   const rs = await raw(gz, '?confirm=RESTORE'); assert.equal(rs.status, 200, await rs.clone().text());
   assert.equal((await db.one('SELECT COUNT(*) AS n FROM sales')).n, nBefore); assert.equal((await db.one('SELECT COUNT(*) AS n FROM products')).n, sOwnerBefore);
   assert.equal((await db.one("SELECT COUNT(*) AS n FROM products WHERE name = 'Barang setelah backup'")).n, 0); ok('restore mengganti seluruh data sesuai backup');
-  const A2 = mk(); assert.equal((await A2.post('/api/auth/login', { username: 'owner', password: 'owner123' })).role, 'owner'); A2.h['x-store'] = String(B);
+  const A2 = quiet(mk()); assert.equal((await A2.post('/api/auth/login', { username: 'owner', password: 'owner123' })).role, 'owner'); A2.h['x-store'] = String(B);
   assert.equal((await A2.get('/api/sales/' + i1.id)).sale_no, i1.sale_no); ok('login & data utuh setelah restore');
   const dl2 = await A2.get(`/api/invoices/${i1.id}/docs/${d1j.id}/file`, true); assert.ok(Buffer.from(await dl2.arrayBuffer()).equals(pdfBytes)); assert.equal((await A2.get('/api/doc-types')).rows.length, dts.rows.length + 1); ok('dokumen & master dokumen ikut backup/restore');
   const nx = await A2.post('/api/products', { name: 'Barang baru pasca restore', stock: 2 }); assert.equal(nx.code, 201); ok('ID & penomoran lanjut normal setelah restore');
@@ -259,4 +262,28 @@ module.exports = async function ({ A, K, mk, db, ok, assert, base }) {
   // nomor mengikuti data yang ada: hapus faktur terakhir -> nomornya dipakai lagi
   await A2.del('/api/invoices/' + i4.id); assert.equal((await A2.get('/api/invoices/next-no?date=2026-10-08')).no, i4.sale_no);
   const i4b = await A2.post('/api/invoices', { ...base1, tax_mode: 'NONE', items: [{ product_id: pB.id, qty: 1, price: 1000 }] }); assert.equal(i4b.sale_no, i4.sale_no); ok('nomor dokumen dihitung dari data yang ada (hapus terakhir -> nomor dipakai lagi)');
+  // ---- 1.9.2: default UP; harga dasar & harga e-katalog/SP/langsung yang diubah di faktur ikut ke master + riwayat
+  {
+    const NT = { ...base1, tax_mode: 'NONE' };
+    const d0 = await A2.post('/api/invoices', { ...NT, items: [{ product_id: pB.id, qty: 1, price: 1000 }] }); assert.equal(d0.pay_type, 'UP');
+    const m0 = await A2.get('/api/products/' + pB.id); const h0 = (await A2.get('/api/products/' + pB.id + '/price-history')).length;
+    const u1 = await A2.post('/api/invoices', { ...NT, update_master: true, items: [{ product_id: pB.id, qty: 2, price: 17000, cost: 11000 }] });
+    const m1 = await A2.get('/api/products/' + pB.id); assert.deepEqual([m1.price_ekatalog, m1.buy_price, m1.price_sp], [17000, 11000, m0.price_sp]);
+    const h1 = await A2.get('/api/products/' + pB.id + '/price-history'); assert.equal(h1.length, h0 + 2); assert.ok(h1.slice(0, 2).every((x) => x.ref_no === u1.sale_no) && h1.some((x) => x.field === 'price_ekatalog' && x.old_value === m0.price_ekatalog && x.new_value === 17000));
+    const u2 = await A2.post('/api/invoices', { ...NT, type: 'SP', update_master: true, items: [{ product_id: pB.id, qty: 1, price: 14000 }] }); assert.equal(u2.items[0].price, 14000);
+    const m2 = await A2.get('/api/products/' + pB.id); assert.deepEqual([m2.price_sp, m2.price_ekatalog, m2.buy_price], [14000, 17000, 11000]);
+    const u3 = await A2.post('/api/invoices', { ...NT, type: 'LANGSUNG', update_master: true, items: [{ product_id: pB.id, qty: 1, price: 13500 }] }); assert.equal((await A2.get('/api/products/' + pB.id)).price_langsung, 13500);
+    ok('harga dasar & harga e-katalog/SP/langsung dari faktur menjadi harga terakhir di master, tercatat di riwayat');
+    // update_master dimatikan / default tes: master tidak berubah
+    await A2.post('/api/invoices', { ...NT, update_master: false, items: [{ product_id: pB.id, qty: 1, price: 99999, cost: 88888 }] });
+    const m3 = await A2.get('/api/products/' + pB.id); assert.deepEqual([m3.price_ekatalog, m3.buy_price], [17000, 11000]);
+    // ubah faktur: hanya nilai yang diubah yang menimpa master; faktur lama tanpa perubahan tidak menimpa harga terbaru
+    await A2.put('/api/invoices/' + u1.id, { ...NT, update_master: true, items: [{ product_id: pB.id, qty: 2, price: 18000, cost: 11000 }] });
+    assert.equal((await A2.get('/api/products/' + pB.id)).price_ekatalog, 18000);
+    const hh = (await A2.get('/api/products/' + pB.id + '/price-history')).length;
+    await A2.put('/api/invoices/' + u1.id, { ...NT, update_master: true, items: [{ product_id: pB.id, qty: 3, price: 18000, cost: 11000 }] });
+    await A2.put('/api/invoices/' + d0.id, { ...NT, update_master: true, items: [{ product_id: pB.id, qty: 1, price: 1000 }] }); // faktur lama, harga tidak diubah
+    const m4 = await A2.get('/api/products/' + pB.id); assert.equal(m4.price_ekatalog, 18000); assert.equal((await A2.get('/api/products/' + pB.id + '/price-history')).length, hh); assert.equal((await A2.get('/api/products/999999/price-history')).code, 404);
+    ok('edit faktur: hanya harga yang diubah memperbarui master; faktur lama tanpa perubahan tidak menimpa; update_master=false menahan');
+  }
 };

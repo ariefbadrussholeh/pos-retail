@@ -241,3 +241,15 @@ CREATE TABLE IF NOT EXISTS sale_docs (
   created_at {{TS}} NOT NULL,
   user_id BIGINT
 );
+CREATE TABLE IF NOT EXISTS price_history (
+  id {{ID}},
+  product_id BIGINT NOT NULL REFERENCES products(id),
+  field VARCHAR(20) NOT NULL,
+  old_value DECIMAL(15,2) NOT NULL DEFAULT 0,
+  new_value DECIMAL(15,2) NOT NULL DEFAULT 0,
+  ref_type VARCHAR(20),
+  ref_id BIGINT,
+  ref_no VARCHAR(40),
+  user_id BIGINT,
+  created_at {{TS}} NOT NULL
+);

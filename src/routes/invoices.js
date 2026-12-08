@@ -62,20 +62,40 @@ async function buildLines(t, sid, type, items, oldCost, oldPrice) {
     const p = prods.get(+i.product_id);
     const qty = round3(num(i.qty));
     if (!(qty > 0)) throw err(400, `Qty ${p.name} harus > 0`);
-    let price = round2(p[PRICE_COL[type]]); let name = p.name; let unit = p.unit;
-    if (type === 'INAPROC') { // harga e-katalog, boleh diubah per transaksi
-      if (i.price != null && i.price !== '') price = round2(num(i.price));
-      if (price < 0) throw err(400, `Harga ${p.name} tidak valid`);
-      name = String(i.name || '').trim().slice(0, 200) || p.name; unit = String(i.unit || '').trim().slice(0, 20) || p.unit;
-    } else if (oldPrice && oldPrice.has(p.id)) price = oldPrice.get(p.id); // edit: baris lama SP/Langsung tetap berharga seperti tercatat
+    const refPrice = round2(p[PRICE_COL[type]]); let price = refPrice; let name = p.name; let unit = p.unit;
+    const hasPrice = i.price != null && i.price !== '';
+    if (hasPrice) { price = round2(num(i.price)); if (price < 0) throw err(400, `Harga ${p.name} tidak valid`); } // harga boleh diubah per baris untuk semua jenis
+    else if (type !== 'INAPROC' && oldPrice && oldPrice.has(p.id)) price = oldPrice.get(p.id); // edit tanpa harga dikirim: baris lama SP/Langsung tetap seperti tercatat
+    if (type === 'INAPROC') { name = String(i.name || '').trim().slice(0, 200) || p.name; unit = String(i.unit || '').trim().slice(0, 20) || p.unit; }
+    // dasar pembanding "diubah?": harga baris lama (saat edit) atau harga master
+    const priceBase = oldPrice && oldPrice.has(p.id) ? oldPrice.get(p.id) : refPrice;
     const total = round2(qty * price); subtotal += total;
-    let cost = oldCost && oldCost.has(p.id) ? oldCost.get(p.id) : p.buy_price; // harga dasar saat itu
-    if (i.cost != null && i.cost !== '') { cost = round2(Number(i.cost)); if (!(cost >= 0)) throw err(400, `Harga dasar ${p.name} tidak valid`); } // diubah di form faktur (hanya untuk transaksi ini)
+    const costBase = oldCost && oldCost.has(p.id) ? oldCost.get(p.id) : p.buy_price;
+    let cost = costBase; // harga dasar saat itu
+    if (i.cost != null && i.cost !== '') { cost = round2(Number(i.cost)); if (!(cost >= 0)) throw err(400, `Harga dasar ${p.name} tidak valid`); } // diubah di form faktur (disimpan ke master bila opsi aktif)
     // centang pajak per baris: dari isian; bila tidak dikirim, mengikuti pengaturan bebas pajak di master barang
     const flag = (v, free) => (v == null || v === '' ? (free ? 0 : 1) : (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0));
-    lines.push({ p, qty, price, total, name, unit, cost, ppn_on: flag(i.ppn, p.no_ppn), pph_on: 1 });
+    lines.push({ p, qty, price, total, name, unit, cost, ppn_on: flag(i.ppn, p.no_ppn), pph_on: 1, price_changed: round2(price) !== round2(priceBase), cost_changed: round2(cost) !== round2(costBase) });
   }
   return { lines, subtotal: round2(subtotal) };
+}
+
+// Harga yang diubah di faktur ikut disimpan ke master barang toko ini sebagai "harga terakhir" (harga dasar + harga e-katalog/SP/langsung sesuai jenis),
+// dan dicatat di price_history. Hanya nilai yang benar-benar diubah pada faktur ini; baris yang sama berulang: yang terakhir berlaku.
+// Dimatikan dengan body.update_master = false.
+async function updateMaster(t, b, type, lines, ref, userId) {
+  if (b.update_master === false || b.update_master === 0 || b.update_master === '0' || b.update_master === 'false') return;
+  const col = PRICE_COL[type]; const last = new Map();
+  for (const l of lines) { const e = last.get(l.p.id) || { p: l.p }; if (l.price_changed) e.price = l.price; if (l.cost_changed) e.cost = l.cost; last.set(l.p.id, e); }
+  for (const [pid, e] of last) {
+    const cur = await t.one('SELECT buy_price, price_ekatalog, price_sp, price_langsung FROM products WHERE id = ?', [pid]);
+    const set = {}; const hist = [];
+    if (e.cost != null && round2(cur.buy_price) !== round2(e.cost)) { set.buy_price = e.cost; hist.push(['buy_price', cur.buy_price, e.cost]); }
+    if (e.price != null && round2(cur[col]) !== round2(e.price)) { set[col] = e.price; hist.push([col, cur[col], e.price]); }
+    if (!hist.length) continue;
+    await t.exec(`UPDATE products SET ${Object.keys(set).map((k) => k + ' = ?').join(', ')} WHERE id = ?`, [...Object.values(set), pid]);
+    for (const [field, o, n] of hist) await t.insert('price_history', { product_id: pid, field, old_value: o, new_value: n, ref_type: 'SALE', ref_id: ref.id, ref_no: ref.no, user_id: userId, created_at: t.now() });
+  }
 }
 
 // Pratinjau nomor berikutnya (tidak menaikkan counter)
@@ -145,6 +165,7 @@ router.post('/', wrap(async (req, res) => {
       await stock.move(t, { store_id: req.sid, product_id: l.p.id, qty: -l.qty, type: 'SALE', ref_type: 'SALE', ref_id: sid, ref_no: sale_no, note: 'Penjualan ' + h.type, user_id: req.user.id, allowNegative: cfg.allow_negative_stock });
     }
     for (const l of lines) await t.insert('sale_items', { sale_id: sid, product_id: l.p.id, sku: l.p.sku, name: l.name, unit: l.unit, qty: l.qty, price: l.price, cost: l.cost, discount: 0, total: l.total, ppn_on: l.ppn_on, pph_on: l.pph_on });
+    await updateMaster(t, b, h.type, lines, { id: sid, no: sale_no }, req.user.id);
     if (paid > 0) await t.insert('payments', { ref_type: 'SALE', ref_id: sid, created_at, amount: paid, method: payMethod, note: paid >= x.total ? 'Lunas' : 'Uang muka', user_id: req.user.id });
     return sid;
   });
@@ -184,6 +205,7 @@ router.put('/:id(\\d+)', wrap(async (req, res) => {
     await t.exec('DELETE FROM sale_items WHERE sale_id = ?', [s.id]);
     for (const l of lines) await t.insert('sale_items', { sale_id: s.id, product_id: l.p.id, sku: l.p.sku, name: l.name, unit: l.unit, qty: l.qty, price: l.price, cost: l.cost, discount: 0, total: l.total, ppn_on: l.ppn_on, pph_on: l.pph_on });
 
+    await updateMaster(t, b, h.type, lines, { id: s.id, no: sale_no }, req.user.id);
     let method = s.method;
     if (s.paid >= x.total && x.total > 0) {
       if (method === 'KREDIT') { const lp = await t.one("SELECT method FROM payments WHERE ref_type = 'SALE' AND ref_id = ? ORDER BY id DESC LIMIT 1", [s.id]); method = lp ? lp.method : 'TRANSFER'; }

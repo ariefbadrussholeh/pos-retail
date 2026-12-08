@@ -271,3 +271,9 @@ scripts/       init-db, seed, seed-ardana
 - Endpoint `GET /api/health` dipakai `scripts/server-check.js`.
 - Backup harian otomatis: `src/services/auto-backup.js` (dipanggil dari `src/server.js`); bukan lagi tiap `jalankan.bat`.
 - Update dari 1.9.x: `update-zip.bat` menjalankan `npm install` (perlu internet sekali untuk komponen pm2).
+
+## Catatan 1.9.3 — harga terakhir ke master, default UP
+- Metode pembayaran INAPROC default **UP** (`src/routes/invoices.js` `readHead`, dan urutan opsi `#i_pay` di `public/js/admin-extra.js`).
+- Harga di faktur boleh diubah untuk semua jenis (INAPROC/SP/Langsung). Harga dasar + harga sesuai jenis yang **diubah** ikut tersimpan ke master toko itu (`updateMaster` di `src/routes/invoices.js`) dan dicatat di tabel `price_history` (skema v9, dibuat otomatis). Opsi dicentang default di form (`#i_master`), API: `update_master: false` untuk menahan.
+- Edit faktur lama: hanya nilai yang berbeda dari baris tercatat yang menimpa master (faktur lama tanpa perubahan tidak menimpa harga terbaru).
+- Riwayat: tombol "Riwayat harga" di menu Barang, API `GET /api/products/:id/price-history`.

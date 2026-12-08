@@ -52,9 +52,9 @@
   }) });
 
   const TYPE_INFO = {
-    INAPROC: 'Harga = Harga E-Katalog barang (diisi di master barang). Harga boleh diubah per baris.',
-    SP: 'Harga = Harga SP barang (diisi di master barang), tidak bisa diedit.',
-    LANGSUNG: 'Harga = Harga Langsung barang (diisi di master barang), tidak bisa diedit.',
+    INAPROC: 'Harga = Harga E-Katalog barang (master). Boleh diubah per baris; perubahan ikut tersimpan ke master sebagai harga terakhir.',
+    SP: 'Harga = Harga SP barang (master). Boleh diubah per baris; perubahan ikut tersimpan ke master sebagai harga terakhir.',
+    LANGSUNG: 'Harga = Harga Langsung barang (master). Boleh diubah per baris; perubahan ikut tersimpan ke master sebagai harga terakhir.',
   };
   const PRICE_KEY = { INAPROC: 'price_ekatalog', SP: 'price_sp', LANGSUNG: 'price_langsung' };
   const PRICE_NAME = { INAPROC: 'Harga E-Katalog', SP: 'Harga SP', LANGSUNG: 'Harga Langsung' };
@@ -85,7 +85,8 @@
         <div><label class="f">No. Kontrak / SP</label><input id="i_ctr" autocomplete="off" placeholder="Contoh: EP-01M47T6VJVV4KBCBZ0HWNPG0NN" value="${sale ? esc(sale.contract_no || '') : ''}"></div>
         <div><label class="f">Tanggal Kontrak / SP</label><input type="date" id="i_ctrd" value="${sale ? sale.contract_date || '' : ''}"></div>
       </div></div>
-      <div class="card" style="margin-top:14px"><h3>Barang</h3><div id="i_items"></div></div>
+      <div class="card" style="margin-top:14px"><h3>Barang</h3><div id="i_items"></div>
+        <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="i_master" checked style="margin-top:3px"><span>Simpan perubahan harga &amp; harga dasar ke master barang<span class="hint" style="display:block">Harga yang Anda ubah di sini (harga dasar dan harga sesuai jenis penjualan) menjadi harga terakhir di master. Riwayatnya dicatat (tombol Riwayat harga di menu Barang).</span></span></label></div>
       <div class="card" style="margin-top:14px"><h3>Pajak, pembayaran &amp; catatan</h3><div class="form-grid">
         <div><label class="f">PPN</label><select id="i_tax">${MODE_OPTS('PPN')}</select></div>
         <div><label class="f">Tarif PPN (%)</label><input id="i_taxr" value="${sale && sale.tax_mode !== 'NONE' ? sale.tax_rate : 11}" inputmode="decimal"></div>
@@ -125,7 +126,7 @@
     const refPrice = (l) => (sale && type === origType && l.savedPrice != null ? l.savedPrice : num(l[PRICE_KEY[type]]));
     function draw() {
       const ed = editable();
-      itemsEl.innerHTML = `<table class="t items"><thead><tr><th>Nama barang</th><th style="width:84px">Satuan</th><th class="r" style="width:90px">Qty</th><th class="r" style="width:140px">${PRICE_NAME[type]}</th><th class="r" style="width:130px">Jumlah</th><th class="c" style="width:48px" title="Kena PPN">PPN</th><th style="width:44px"></th></tr></thead><tbody>${lines.map((l, n) => `<tr data-n="${n}"><td>${ed ? `<input data-k="name" value="${esc(l.name)}">` : esc(l.name)}${refPrice(l) > 0 ? '' : `<div class="hint" style="color:var(--red)">${PRICE_NAME[type]} belum diisi di master barang</div>`}<div class="muted" style="font-size:11.5px">${esc(l.sku)} &middot; stok ${nf(l.stock)} &middot; harga dasar <input data-k="cost" class="mono costin" value="${esc(l.cost ?? 0)}" inputmode="decimal" title="Harga dasar (HPP) untuk transaksi ini saja; master barang tidak berubah"></div></td><td>${ed ? `<input data-k="unit" value="${esc(l.unit)}">` : esc(l.unit)}</td><td><input class="r mono" data-k="qty" value="${esc(l.qty)}" inputmode="decimal"></td><td class="r">${ed ? `<input class="r mono" data-k="price" value="${esc(l.price)}" inputmode="decimal">${num(l.price) !== refPrice(l) ? `<div class="muted" style="font-size:11.5px">e-katalog ${money(refPrice(l))}</div>` : ''}` : `<span class="mono">${money(l.price)}</span>`}</td><td class="r mono" data-lt>${money(lineTotal(l))}</td><td class="c"><input type="checkbox" data-k="ppn" ${l.ppn_on ? 'checked' : ''} title="Kena PPN"></td><td><button class="sm danger" data-del title="Hapus baris">&times;</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted center" style="padding:18px">Belum ada barang. Tekan Insert atau klik Tambah barang.</td></tr>'}</tbody></table><div style="margin-top:10px"><button data-add>Tambah barang <kbd>Insert</kbd></button></div>`;
+      itemsEl.innerHTML = `<table class="t items"><thead><tr><th>Nama barang</th><th style="width:84px">Satuan</th><th class="r" style="width:90px">Qty</th><th class="r" style="width:140px">${PRICE_NAME[type]}</th><th class="r" style="width:130px">Jumlah</th><th class="c" style="width:48px" title="Kena PPN">PPN</th><th style="width:44px"></th></tr></thead><tbody>${lines.map((l, n) => `<tr data-n="${n}"><td>${ed ? `<input data-k="name" value="${esc(l.name)}">` : esc(l.name)}${refPrice(l) > 0 ? '' : `<div class="hint" style="color:var(--red)">${PRICE_NAME[type]} belum diisi di master barang</div>`}<div class="muted" style="font-size:11.5px">${esc(l.sku)} &middot; stok ${nf(l.stock)} &middot; harga dasar <input data-k="cost" class="mono costin" value="${esc(l.cost ?? 0)}" inputmode="decimal" title="Harga dasar (HPP). Bila diubah, ikut tersimpan ke master barang (bila opsi di bawah dicentang)"></div></td><td>${ed ? `<input data-k="unit" value="${esc(l.unit)}">` : esc(l.unit)}</td><td><input class="r mono" data-k="qty" value="${esc(l.qty)}" inputmode="decimal"></td><td class="r"><input class="r mono" data-k="price" value="${esc(l.price)}" inputmode="decimal">${num(l.price) !== refPrice(l) ? `<div class="muted" style="font-size:11.5px">${PRICE_NAME[type].replace('Harga ', '')} ${money(refPrice(l))}</div>` : ''}</td><td class="r mono" data-lt>${money(lineTotal(l))}</td><td class="c"><input type="checkbox" data-k="ppn" ${l.ppn_on ? 'checked' : ''} title="Kena PPN"></td><td><button class="sm danger" data-del title="Hapus baris">&times;</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted center" style="padding:18px">Belum ada barang. Tekan Insert atau klik Tambah barang.</td></tr>'}</tbody></table><div style="margin-top:10px"><button data-add>Tambah barang <kbd>Insert</kbd></button></div>`;
       tot();
     }
     async function add() {
@@ -141,10 +142,10 @@
 
     // ----- jenis penjualan: hanya memengaruhi harga -----
     function setType(t) {
-      type = t;
+      const prev = type; type = t;
       $$('#i_type button', el).forEach((b) => { const on = b.dataset.t === t; b.setAttribute('aria-checked', String(on)); b.classList.toggle('primary', on); });
       $('#i_tinfo', el).textContent = TYPE_INFO[t]; $('#i_paywrap', el).style.display = t === 'INAPROC' ? '' : 'none';
-      for (const l of lines) { if (t !== 'INAPROC') l.edited = false; if (!l.edited || (sale && t === origType)) l.price = refPrice(l); }
+      if (t !== prev) for (const l of lines) { l.edited = false; l.price = refPrice(l); } // harga tiap jenis berbeda: kembali ke harga master jenis itu
       draw();
     }
     $('#i_type', el).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) setType(b.dataset.t); });
@@ -198,9 +199,9 @@
       const body = {
         type, customer_id: $('#i_cust', el).value, doc_no: $('#i_no', el).value.trim(), doc_date: $('#i_date', el).value, due_date: $('#i_due', el).value || null,
         contract_no: $('#i_ctr', el).value.trim(), contract_date: $('#i_ctrd', el).value || null,
-        tax_mode: c.pm, tax_rate: c.pr, pay_type: type === 'INAPROC' ? $('#i_pay', el).value : null, note: $('#i_note', el).value,
+        tax_mode: c.pm, tax_rate: c.pr, pay_type: type === 'INAPROC' ? $('#i_pay', el).value : null, note: $('#i_note', el).value, update_master: $('#i_master', el).checked,
         pph: c.pph, subtotal: man.subtotal ? mval.subtotal : undefined, tax: man.tax ? mval.tax : undefined, total: man.total ? mval.total : undefined, // hanya yang diubah manual
-        items: lines.map((l) => ({ product_id: l.product_id, name: l.name, unit: l.unit, qty: num(l.qty), price: type === 'INAPROC' ? num(l.price) : undefined, ppn: l.ppn_on ? 1 : 0, cost: num(l.cost) })),
+        items: lines.map((l) => ({ product_id: l.product_id, name: l.name, unit: l.unit, qty: num(l.qty), price: num(l.price), ppn: l.ppn_on ? 1 : 0, cost: num(l.cost) })),
       };
       if (!sale) { body.paid = c.paid; body.method = $('#i_method', el).value; }
       try {

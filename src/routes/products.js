@@ -64,6 +64,13 @@ router.get('/export/harga', auth, owner, wrap(async (req, res) => {
   await wb.xlsx.write(res); res.end();
 }));
 
+// Riwayat perubahan harga barang (dari faktur yang mengubah harga dasar / harga e-katalog / SP / langsung), terbaru di atas
+router.get('/:id(\\d+)/price-history', auth, wrap(async (req, res) => {
+  if (!(await db.one('SELECT id FROM products WHERE id = ? AND store_id = ?', [req.params.id, req.sid]))) throw err(404, 'Barang tidak ditemukan');
+  res.json(await db.query(`SELECT h.id, h.field, h.old_value, h.new_value, h.ref_type, h.ref_id, h.ref_no, h.created_at, u.name AS user_name
+    FROM price_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.product_id = ? ORDER BY h.id DESC LIMIT 100`, [req.params.id]));
+}));
+
 router.get('/:id', auth, wrap(async (req, res) => {
   const row = await db.one(`SELECT ${COLS} ${FROM} WHERE p.id = ? AND p.store_id = ?`, [req.params.id, req.sid]);
   if (!row) throw err(404, 'Barang tidak ditemukan');

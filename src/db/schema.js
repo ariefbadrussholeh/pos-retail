@@ -2,13 +2,14 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./index');
 
-const VERSION = 8; // 8 = jenis bayar UP/LS (pay_type) untuk PPH laporan; 7 = bebas PPN/PPH per baris nota + per barang; 6 = 6 = harga manual (e-katalog/SP/langsung per barang), PPH; 3 = multi toko; 4 = pelanggan/pemasok bersama, dokumen; 5 = barang & kategori bersama, jenis penjualan
+const VERSION = 9; // 9 = riwayat harga (price_history); 8 = jenis bayar UP/LS (pay_type) untuk PPH laporan; 7 = bebas PPN/PPH per baris nota + per barang; 6 = 6 = harga manual (e-katalog/SP/langsung per barang), PPH; 3 = multi toko; 4 = pelanggan/pemasok bersama, dokumen; 5 = barang & kategori bersama, jenis penjualan
 const INDEXES = [
   'CREATE INDEX idx_products_barcode ON products(barcode)',
   'CREATE INDEX idx_products_name ON products(name)',
   'CREATE INDEX idx_products_cat ON products(category_id)',
   'CREATE INDEX idx_products_store_barcode ON products(store_id, barcode)',
   'CREATE INDEX idx_moves_prod ON stock_moves(product_id, created_at)',
+  'CREATE INDEX idx_price_hist_prod ON price_history(product_id, created_at)',
   'CREATE INDEX idx_sales_created ON sales(created_at)',
   'CREATE INDEX idx_sales_store_created ON sales(store_id, created_at)',
   'CREATE INDEX idx_sales_customer ON sales(customer_id)',
@@ -61,7 +62,7 @@ const ADD_COLS = [
 ];
 // kolom UNIQUE lama (global) yang diganti unik per toko
 const OLD_UNIQUE = [['categories', 'name'], ['products', 'sku'], ['sales', 'sale_no'], ['purchases', 'po_no'], ['goods_receipts', 'gr_no'], ['opnames', 'opname_no']];
-const TABLES = ['app_meta', 'stores', 'store_settings', 'counters', 'users', 'categories', 'suppliers', 'customers', 'products', 'stock_moves', 'sales', 'sale_items', 'purchases', 'purchase_items', 'goods_receipts', 'goods_receipt_items', 'opnames', 'opname_items', 'payments', 'doc_types', 'sale_docs'];
+const TABLES = ['app_meta', 'stores', 'store_settings', 'counters', 'users', 'categories', 'suppliers', 'customers', 'products', 'stock_moves', 'price_history', 'sales', 'sale_items', 'purchases', 'purchase_items', 'goods_receipts', 'goods_receipt_items', 'opnames', 'opname_items', 'payments', 'doc_types', 'sale_docs'];
 
 const ignore = (re) => (e) => { if (!re.test(e.message)) throw e; };
 

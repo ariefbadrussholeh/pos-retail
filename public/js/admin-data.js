@@ -36,9 +36,9 @@
       { name: 'sku', label: 'SKU / kode', scan: true, hint: creating ? 'Kosong = dibuat otomatis' : '' },
       { name: 'barcode', label: 'Barcode', scan: true, cam: true, gen: async () => (await POS.post('/api/products/barcode/next')).barcode, hint: creating ? 'Scan barcode kemasan, atau klik Buat otomatis' : '' },
       { name: 'category_id', label: 'Kategori', type: 'select', options: cats }, { name: 'unit', label: 'Satuan', placeholder: 'pcs, kg, box' },
-      { name: 'buy_price', label: 'Harga dasar', type: 'number', hint: 'Harga kulakan / modal (dasar laba)' }, { name: 'sell_price', label: 'Harga jual POS (kasir)', type: 'number', required: true, hint: 'Hanya untuk tampil di kasir (POS)' },
-      { name: 'price_ekatalog', label: 'Harga E-Katalog', type: 'number', hint: 'Penjualan INAPROC (bisa diubah per transaksi)' }, { name: 'price_sp', label: 'Harga SP', type: 'number', hint: 'Penjualan SP (tidak bisa diubah di faktur)' },
-      { name: 'price_langsung', label: 'Harga Langsung', type: 'number', hint: 'Penjualan Langsung (tidak bisa diubah di faktur)' }, { type: 'note', hint: '<div class="hint">Semua harga diisi manual, tidak dihitung otomatis.</div>' },
+      { name: 'buy_price', label: 'Harga dasar', type: 'number', hint: 'Harga kulakan / modal (dasar laba). Ikut berubah bila diedit di faktur' }, { name: 'sell_price', label: 'Harga jual POS (kasir)', type: 'number', required: true, hint: 'Hanya untuk tampil di kasir (POS)' },
+      { name: 'price_ekatalog', label: 'Harga E-Katalog', type: 'number', hint: 'Penjualan INAPROC. Ikut berubah otomatis bila diedit di faktur (harga terakhir)' }, { name: 'price_sp', label: 'Harga SP', type: 'number', hint: 'Penjualan SP. Ikut berubah otomatis bila diedit di faktur' },
+      { name: 'price_langsung', label: 'Harga Langsung', type: 'number', hint: 'Penjualan Langsung. Ikut berubah otomatis bila diedit di faktur' }, { type: 'note', hint: '<div class="hint">Semua harga diisi manual, tidak dihitung otomatis.</div>' },
       { name: 'wholesale_price', label: 'Harga grosir', type: 'number', hint: 'Opsional' }, { name: 'wholesale_min', label: 'Min. qty grosir', type: 'number', hint: 'Harga grosir berlaku mulai qty ini' },
       { name: 'min_stock', label: 'Stok minimum', type: 'number', hint: 'Untuk peringatan stok menipis' },
       { name: 'no_ppn', label: 'Bebas PPN (di faktur tidak dicentang kena PPN, semua toko)', type: 'checkbox' },
@@ -112,7 +112,7 @@
         { h: 'Jual POS', cls: 'r mono', f: (r) => money(r.sell_price) + (r.wholesale_price ? `<div class="muted" style="font-size:11.5px">grosir ${money(r.wholesale_price)} @${nf(r.wholesale_min)}</div>` : '') },
         { h: 'E-Katalog', cls: 'r mono', f: (r) => money(r.price_ekatalog) }, { h: 'SP', cls: 'r mono', f: (r) => money(r.price_sp) }, { h: 'Langsung', cls: 'r mono', f: (r) => money(r.price_langsung) },
         { h: 'Stok', cls: 'r mono', f: (r) => `<span style="${r.stock <= r.min_stock ? 'color:var(--red);font-weight:600' : ''}">${nf(r.stock)}</span>` },
-        { h: '', cls: 'r', f: () => A.btn('edit', 'Ubah') + ' ' + A.btn('label', 'Label') + ' ' + A.btn('card', 'Kartu stok') + ' ' + A.btn('del', 'Hapus', 'sm danger') },
+        { h: '', cls: 'r', f: () => A.btn('edit', 'Ubah') + ' ' + A.btn('label', 'Label') + ' ' + A.btn('card', 'Kartu stok') + ' ' + A.btn('hist', 'Riwayat harga') + ' ' + A.btn('del', 'Hapus', 'sm danger') },
       ],
       async onAct(act, row, reload, b, rows) {
         if (act === 'label') return labelDialog([row]);
@@ -121,6 +121,12 @@
         if (act === 'export') return A.download('/api/reports/stock/excel');
         if (act === 'ecat') return A.download('/api/products/export/harga');
         if (act === 'import') return importDialog(reload);
+        if (act === 'hist') {
+          const F = { buy_price: 'Harga dasar', price_ekatalog: 'Harga E-Katalog', price_sp: 'Harga SP', price_langsung: 'Harga Langsung' };
+          const h = await POS.get('/api/products/' + row.id + '/price-history');
+          const m = A.dialog('Riwayat harga: ' + row.name, h.length ? `<div class="hint" style="margin-bottom:8px">Harga yang diubah lewat faktur penjualan. Harga di master selalu = harga terakhir.</div><div class="tablewrap"><table class="t"><thead><tr><th>Waktu</th><th>Harga</th><th class="r">Lama</th><th class="r">Baru</th><th>Faktur</th><th>Oleh</th></tr></thead><tbody>${h.map((x) => `<tr><td>${POS.dt(x.created_at)}</td><td>${esc(F[x.field] || x.field)}</td><td class="r mono">${money(x.old_value)}</td><td class="r mono">${money(x.new_value)}</td><td>${esc(x.ref_no || '')}</td><td>${esc(x.user_name || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted center" style="padding:18px">Belum ada perubahan harga dari faktur.</div>');
+          return m;
+        }
         if (act === 'card') { sessionStorage.setItem('stockcard.product', JSON.stringify({ id: row.id, name: row.name })); location.hash = '#/stockcard'; return; }
         if (act === 'del') { if (await POS.confirm(`Hapus "${row.name}"? Barang yang sudah punya riwayat hanya dinonaktifkan.`, 'Hapus', true)) { const r = await POS.del('/api/products/' + row.id).catch((e) => toast(e.message, 'err')); if (r) { toast(r.deactivated ? 'Barang dinonaktifkan (punya riwayat)' : 'Dihapus', 'ok'); reload(); } } return; }
         const creating = act === 'new';

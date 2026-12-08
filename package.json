@@ -1,6 +1,6 @@
 {
   "name": "pos-retail",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "private": true,
   "description": "POS toko retail: Express.js + Postgres/MySQL, atau database tertanam untuk pemasangan offline",
   "main": "src/server.js",
